@@ -29,7 +29,7 @@ APIキー(Google Vision/Gemini)はサーバー側(Vercel環境変数)のみに�
 - フロントエンド: Vite + React + TypeScript(SPA、ルーティングなし、タブ切替のみ)
 - バックエンド: Vercel Serverless Functions(`api/` ディレクトリ、`@vercel/node`)
 - 認証・DB: Supabase(Auth: Google OAuth、Postgres + RLS)
-- AI: Google Cloud Vision API(`TEXT_DETECTION`)、Gemini API(`gemini-2.5-flash`、`thinkingConfig.thinkingBudget: 0`で高速化)
+- AI: Google Cloud Vision API(`TEXT_DETECTION`)、Gemini API(既定 `gemini-3.5-flash`、環境変数 `GEMINI_MODEL` で上書き可。2026-11-17 に 2.5-flash から変更。`thinkingConfig.thinkingBudget: 0`で高速化。`-lite` は budget 0 を拒否するので使わない)
 
 ## 主要ファイル
 
@@ -81,6 +81,7 @@ supabase/
 | `SUPABASE_ANON_KEY` | サーバー側トークン検証用 | 非公開 |
 | `GOOGLE_VISION_API_KEY` | Cloud Vision呼び出し | 非公開(絶対にクライアントに出さない) |
 | `GEMINI_API_KEY` | Gemini呼び出し | 非公開(同上) |
+| `GEMINI_MODEL`(任意) | 使用モデルの上書き。未設定なら `gemini-3.5-flash`(-lite 系は thinkingBudget:0 を拒否するので不可) | 非公開 |
 | `ALLOWED_EMAILS` | 有料APIを使えるメールアドレス(カンマ区切り)。空なら全ログインユーザー可。不許可は403 | 非公開 |
 
 ## Supabase設定の注意点
@@ -129,7 +130,7 @@ supabase/
 1. **`createClient("", "")` は同期的に例外を投げる** → Reactツリー全体が空白になる。`src/lib/supabase.ts` でプレースホルダー値にフォールバックして回避済み
 2. **`package.json` の `"type": "module"`** により、Vercel Node Functionsは相対importに `.js` 拡張子が必須(`ERR_MODULE_NOT_FOUND`で発覚)。`api/` 配下は全て `./foo.js` 形式で統一済み
 3. **Vercel Deployment Protection** がデフォルトでONだと外部から一切アクセスできない(WebFetchも失敗)。Settings → Deployment Protectionで解除済み
-4. **Gemini 2.5-flashはデフォルトでthinkingを使い遅い** → `thinkingConfig: {thinkingBudget: 0}` で解消
+4. **Geminiはデフォルトでthinkingを使い遅い(当初の発見は2.5-flash。現行は3.5-flash)** → `thinkingConfig: {thinkingBudget: 0}` で解消
 5. **`Promise.all`は1つ失敗すると全部失敗** → `Promise.allSettled`に変更し、部分成功を返すように
 6. **Google OAuthの自動化ログインは弾かれる**(Google側のbot対策でブラウザ自動操作からのログインがハングする)。動作確認は必ず実機/手動で
 7. **`navigator.share` はタップ直後にしか呼べない**(awaitを挟むとユーザー操作の有効期限が切れる)。非同期生成するZIPは共有シートではなく通常ダウンロード

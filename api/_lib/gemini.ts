@@ -2,7 +2,10 @@ import type { OcrTextBlock } from "./vision.js";
 import type { AppMode, MenuItem, Reference } from "../../src/lib/types";
 import { fetchWithTimeout } from "./fetchWithTimeout.js";
 
-const MODEL = "gemini-2.5-flash";
+// Pinned to gemini-3.5-flash on purpose: gemini-2.5-flash is retired on
+// 2026-12-01 and auto-forwards to gemini-3.5-flash-lite, which rejects
+// thinkingBudget: 0 with HTTP 400. Override with GEMINI_MODEL if needed.
+const MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
 
 async function callGemini(body: object) {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -23,12 +26,18 @@ async function callGemini(body: object) {
   }
 
   const data: any = await res.json();
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  // Skip "thought" parts (reasoning summaries) and join every text part.
+  const parts: Array<{ text?: unknown; thought?: boolean }> =
+    data.candidates?.[0]?.content?.parts ?? [];
+  const text = parts
+    .filter((p) => typeof p.text === "string" && !p.thought)
+    .map((p) => p.text as string)
+    .join("");
   if (!text) throw new Error("Geminiから応答を取得できませんでした");
   return JSON.parse(text);
 }
 
-// thinkingBudget: 0 skips Gemini 2.5's default reasoning pass, which is the
+// thinkingBudget: 0 skips Gemini's default reasoning pass, which is the
 // single biggest lever on latency for this app's short, low-ambiguity prompts.
 const FAST_GENERATION_CONFIG = { thinkingConfig: { thinkingBudget: 0 } };
 
